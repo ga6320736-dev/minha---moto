@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>Minha Moto</title>
+<meta name="description" content="Controle de gastos, combustível, peças e documentos dos seus veículos por quilometragem." />
+<meta name="theme-color" content="#171513" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Minha Moto" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Roboto+Mono:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-messaging-compat.js"></script>
+<style>
+  :root{
+    --bg:#171513; --bg-panel:#211e1a; --line:#3a352e; --orange:#ff6a1a; --orange-dim:#a84c17;
+    --paper:#e9e4d8; --dim:#9c9488; --green:#7fae5a; --red:#d64545; --yellow:#e0b23c;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--paper);font-family:'Inter',system-ui,sans-serif;}
+  body{padding-bottom:env(safe-area-inset-bottom);}
+  input::placeholder{color:#5c554a;}
+  input[type=date]{color-scheme:dark;}
+  button{cursor:pointer;font-family:inherit;background:none;border:none;color:inherit;}
+  ::-webkit-scrollbar{display:none;}
+  #app{max-width:480px;margin:0 auto;padding-bottom:90px;}
+
+  .header{padding:22px 18px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--bg-panel),var(--bg));}
+  .header-eyebrow{display:flex;align-items:center;gap:8px;justify-content:space-between;}
+  .header-eyebrow-left{display:flex;align-items:center;gap:8px;}
+  .led-dot{width:8px;height:8px;border-radius:50%;background:var(--orange);box-shadow:0 0 8px var(--orange);}
+  .led-dot.offline{background:var(--dim);box-shadow:none;}
+  .eyebrow-text{font-family:'Oswald',sans-serif;font-size:12px;letter-spacing:0.15em;color:var(--dim);text-transform:uppercase;}
+  .h1{font-family:'Oswald',sans-serif;font-weight:700;font-size:26px;margin:4px 0 10px;letter-spacing:0.02em;}
+
+  .vehicle-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px;}
+  .vehicle-chip{flex:0 0 auto;background:#0f0d0b;border:1px solid var(--line);border-radius:20px;padding:7px 14px;font-size:12.5px;font-family:'Oswald',sans-serif;letter-spacing:0.02em;color:var(--dim);white-space:nowrap;}
+  .vehicle-chip.active{border-color:var(--orange);color:var(--orange);background:rgba(255,106,26,0.08);}
+  .vehicle-chip.add{color:var(--dim);border-style:dashed;}
+  .vehicle-chip-del{flex:0 0 auto;background:#0f0d0b;border:1px solid var(--line);border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;color:var(--red);}
+  .vehicle-chip-del svg{width:13px;height:13px;}
+
+  .odo-label{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;}
+  .odometer{display:flex;gap:3px;align-items:flex-end;}
+  .odo-digit{background:#0f0d0b;border:1px solid var(--line);border-radius:3px;width:22px;height:34px;display:flex;align-items:center;justify-content:center;font-family:'Roboto Mono',monospace;font-weight:700;font-size:20px;color:var(--orange);box-shadow:inset 0 2px 4px rgba(0,0,0,0.6);}
+  .odo-suffix{color:var(--dim);font-size:12px;margin-left:4px;margin-bottom:3px;font-family:'Roboto Mono',monospace;}
+
+  .tabbar{position:fixed;bottom:0;left:0;right:0;background:var(--bg-panel);border-top:1px solid var(--line);display:flex;max-width:480px;margin:0 auto;padding-bottom:env(safe-area-inset-bottom);}
+  .tabbtn{flex:1;padding:12px 0 10px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--dim);position:relative;}
+  .tabbtn.active{color:var(--orange);}
+  .tabbtn svg{width:20px;height:20px;}
+  .tabbtn span{font-size:10px;font-family:'Oswald',sans-serif;letter-spacing:0.04em;text-transform:uppercase;}
+  .tab-badge{position:absolute;top:6px;right:calc(50% - 18px);width:8px;height:8px;border-radius:50%;background:var(--red);border:1.5px solid var(--bg-panel);}
+
+  .view{padding:18px 16px;display:flex;flex-direction:column;gap:14px;}
+  .row{display:flex;gap:10px;}
+  .statcard{background:var(--bg-panel);border:1px solid var(--line);border-radius:10px;padding:14px;flex:1;min-width:0;}
+  .statlabel{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:0.06em;}
+  .statvalue{font-family:'Roboto Mono',monospace;font-size:22px;font-weight:700;margin-top:4px;}
+  .statsub{font-size:11px;color:var(--dim);margin-top:2px;}
+  .hint{background:var(--bg-panel);border:1px dashed var(--line);border-radius:10px;padding:20px;text-align:center;color:var(--dim);font-size:13.5px;}
+  .empty{color:var(--dim);font-size:13px;padding:10px 2px;}
+
+  .banner{border-radius:10px;padding:12px 14px;font-size:13px;display:flex;gap:10px;align-items:flex-start;}
+  .banner.urgent{background:rgba(214,69,69,0.12);border:1px solid var(--red);color:#f2b8b8;}
+  .banner.info{background:rgba(224,178,60,0.10);border:1px solid var(--yellow);color:#f0d99a;}
+
+  .section-title{font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:var(--dim);margin-bottom:8px;display:flex;align-items:center;gap:8px;}
+  .section-title .tick{width:14px;height:2px;background:var(--orange);display:inline-block;}
+
+  .primary-btn{background:var(--orange);border:none;border-radius:10px;padding:12px;color:#1a1200;font-weight:700;font-family:'Oswald',sans-serif;letter-spacing:0.04em;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;font-size:14px;}
+  .secondary-btn{background:transparent;border:1px solid var(--orange-dim);border-radius:10px;padding:11px;color:var(--orange);font-weight:600;font-family:'Oswald',sans-serif;letter-spacing:0.03em;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;font-size:13px;}
+  .card{background:var(--bg-panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;}
+  .card-head{display:flex;justify-content:space-between;align-items:center;}
+  .card-head-label{font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:0.05em;color:var(--dim);text-transform:uppercase;}
+  .field{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;}
+  .field label{font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--dim);font-family:'Oswald',sans-serif;}
+  .input,select.input{background:#0f0d0b;border:1px solid var(--line);border-radius:6px;padding:9px 10px;color:var(--paper);font-size:15px;outline:none;width:100%;font-family:'Roboto Mono',monospace;}
+  select.input{font-family:'Inter',sans-serif;}
+  .hintline{font-size:11px;color:var(--dim);margin-top:-4px;}
+  .save-btn{background:var(--orange);border:none;border-radius:8px;padding:10px;color:#1a1200;font-weight:700;font-family:'Oswald',sans-serif;}
+
+  .entry{background:var(--bg-panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;}
+  .entry-top{display:flex;justify-content:space-between;align-items:flex-start;}
+  .entry-km{font-family:'Roboto Mono',monospace;font-weight:700;font-size:16px;}
+  .entry-sub{font-size:11px;color:var(--dim);margin-top:2px;}
+  .entry-metrics{margin-top:8px;display:flex;gap:14px;font-size:12px;}
+  .icon-btn{color:var(--dim);padding:2px;}
+  .icon-btn svg{width:16px;height:16px;display:block;}
+
+  .part-row{background:var(--bg-panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;}
+  .part-top{display:flex;justify-content:space-between;align-items:flex-start;}
+  .part-left{display:flex;gap:10px;}
+  .part-emoji{font-size:20px;line-height:1;}
+  .part-name{font-weight:600;font-size:14.5px;}
+  .part-sub{font-size:11px;color:var(--dim);margin-top:2px;}
+  .part-bottom{margin-top:8px;display:flex;justify-content:space-between;align-items:center;}
+  .part-life{font-family:'Roboto Mono',monospace;font-size:13px;}
+  .replace-btn{background:transparent;border:1px solid var(--orange-dim);color:var(--orange);border-radius:6px;font-size:11px;padding:5px 9px;font-family:'Oswald',sans-serif;letter-spacing:0.03em;}
+  .replace-form{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;display:flex;gap:8px;align-items:flex-end;}
+  .ok-btn{background:var(--orange);border:none;border-radius:6px;padding:9px 12px;color:#1a1200;}
+  .cancel-btn{background:none;border:1px solid var(--line);border-radius:6px;padding:9px 12px;color:var(--dim);}
+
+  .doc-card{background:var(--bg-panel);border:1px solid var(--line);border-radius:10px;padding:14px;}
+  .doc-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  .doc-title{font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:0.03em;}
+  .doc-status{font-size:11px;padding:3px 8px;border-radius:20px;font-family:'Oswald',sans-serif;letter-spacing:0.02em;}
+  .doc-status.ok{background:rgba(127,174,90,0.15);color:var(--green);}
+  .doc-status.warn{background:rgba(224,178,60,0.15);color:var(--yellow);}
+  .doc-status.due{background:rgba(214,69,69,0.15);color:var(--red);}
+  .doc-status.unset{background:rgba(156,148,136,0.12);color:var(--dim);}
+
+  .loading{min-height:100vh;display:flex;align-items:center;justify-content:center;color:var(--dim);font-family:'Oswald',sans-serif;flex-direction:column;gap:10px;}
+</style>
+</head>
+<body>
+<div id="app"><div class="loading">Conectando…</div></div>
+
+<script>
+/* ================= FIREBASE ================= */
+const firebaseConfig = {
+  apiKey: "AIzaSyDm-hKD8CqWyAsuQYLvJgYaCDbyE2R1EY0",
+  authDomain: "minha-moto-81416.firebaseapp.com",
+  projectId: "minha-moto-81416",
+  storageBucket: "minha-moto-81416.firebasestorage.app",
+  messagingSenderId: "1074330388889",
+  appId: "1:1074330388889:web:6db246456b8539b2536b08"
+};
+const VAPID_KEY = "BGAiGcexplmYAMU9PULqyg-Yzr7qvxfzXS-op2aKBFYv2czluUKLn3JPWkLRqghPJDkHNqFFTmIgLO5wapYHVAA";
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+let messaging = null;
+try { if (firebase.messaging.isSupported()) messaging = firebase.messaging(); } catch(e) {}
+
+let currentUser = null;
+let swRegistration = null;
+let cloudReady = false;
+let saveTimer = null;
+
+/* ================= ícones ================= */
+const ICONS = {
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+  fuel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="15" y2="22"/><line x1="4" y1="9" x2="14" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/></svg>',
+  gauge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>',
+  wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+  fileText: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>',
+};
+
+const PART_PRESETS = [
+  { name: "Pneu dianteiro", icon: "🛞" },
+  { name: "Pneu traseiro", icon: "🛞" },
+  { name: "Relação (kit completo)", icon: "⛓️" },
+  { name: "Corrente", icon: "⛓️" },
+  { name: "Coroa", icon: "⚙️" },
+  { name: "Pinhão", icon: "⚙️" },
+  { name: "Óleo do motor", icon: "🛢️" },
+  { name: "Filtro de óleo", icon: "🛢️" },
+  { name: "Pastilha de freio diant.", icon: "🛑" },
+  { name: "Pastilha de freio tras.", icon: "🛑" },
+  { name: "Vela de ignição", icon: "🕯️" },
+  { name: "Bateria", icon: "🔋" },
+  { name: "Outra peça...", icon: "🔧" },
+];
+const MONTHS = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+
+/* ================= helpers ================= */
+function fmtMoney(n){ return (Number(n)||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}); }
+function fmtKm(n){ return (Number(n)||0).toLocaleString("pt-BR") + " km"; }
+function fmtNum(n,digits=2){ return (Number(n)||0).toLocaleString("pt-BR",{minimumFractionDigits:digits,maximumFractionDigits:digits}); }
+function todayISO(){ return new Date().toISOString().slice(0,10); }
+function fmtDate(iso){ return new Date(iso+"T00:00:00").toLocaleDateString("pt-BR"); }
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function newVehicle(name, plate){
+  return { id: uid(), name: name||"Meu veículo", plate: plate||"", ipvaMonth:null, ipvaDay:null, licMonth:null, licDay:null,
+    manualKm:0, fuelEntries:[], parts:[], notifiedIpvaYear:null, notifiedLicYear:null };
+}
+
+/* ================= estado ================= */
+let state = { vehicles: [newVehicle("Minha moto","")], activeVehicleId:null, fcmToken:null, notifPermission:"default" };
+state.activeVehicleId = state.vehicles[0].id;
+let tab = "dash";
+let ui = { fuelOpen:false, partsOpen:false, replacingId:null, addVehicleOpen:false };
+
+function activeVehicle(){ return state.vehicles.find(v=>v.id===state.activeVehicleId) || state.vehicles[0]; }
+
+/* ---- migração de dados antigos (versão localStorage sem veículos) ---- */
+function migrateIfNeeded(raw){
+  if(!raw) return null;
+  if(raw.vehicles) return raw;
+  // formato antigo: {fuelEntries, parts, manualKm}
+  const v = newVehicle("Minha moto","");
+  v.fuelEntries = raw.fuelEntries || [];
+  v.parts = raw.parts || [];
+  v.manualKm = raw.manualKm || 0;
+  return { vehicles:[v], activeVehicleId:v.id, fcmToken:null, notifPermission:"default" };
+}
+
+/* ================= persistência: local (cache) + nuvem (Firestore) ================= */
+const LOCAL_KEY = "moto-data-v2";
+
+function loadLocal(){
+  try{
+    const raw = localStorage.getItem(LOCAL_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){}
+  try{
+    const oldRaw = localStorage.getItem("moto-data-v1");
+    if(oldRaw) return migrateIfNeeded(JSON.parse(oldRaw));
+  }catch(e){}
+  return null;
+}
+function saveLocal(){
+  try{ localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); }catch(e){}
+}
+
+function userDocRef(){ return currentUser ? db.collection("users").doc(currentUser.uid) : null; }
+
+function saveCloud(){
+  if(!userDocRef()) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    userDocRef().set({ data: JSON.stringify(state), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge:true })
+      .then(()=>{ setCloudStatus(true); })
+      .catch((e)=>{ console.error("Falha ao salvar na nuvem", e); setCloudStatus(false); });
+  }, 500);
+}
+function save(){ saveLocal(); saveCloud(); }
+
+function setCloudStatus(ok){
+  cloudReady = ok;
+  const dot = document.getElementById("cloud-led");
+  if(dot) dot.classList.toggle("offline", !ok);
+}
+
+async function loadFromCloudOrMigrate(){
+  const ref = userDocRef();
+  if(!ref) return;
+  try{
+    const snap = await ref.get();
+    if(snap.exists && snap.data().data){
+      state = JSON.parse(snap.data().data);
+      if(!state.vehicles || !state.vehicles.length) state = migrateIfNeeded(state) || state;
+    } else {
+      const local = loadLocal();
+      if(local){ state = local; }
+      await ref.set({ data: JSON.stringify(state), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge:true });
+    }
+    setCloudStatus(true);
+  }catch(e){
+    console.error("Sem acesso à nuvem, usando dados locais", e);
+    const local = loadLocal();
+    if(local) state = local;
+    setCloudStatus(false);
+  }
+  if(!state.activeVehicleId || !state.vehicles.find(v=>v.id===state.activeVehicleId)){
+    state.activeVehicleId = state.vehicles[0] ? state.vehicles[0].id : null;
+  }
+  saveLocal();
+  render();
+  checkDueNotifications();
+}
+
+/* ================= cálculos ================= */
+function fuelSorted(v){ return [...v.fuelEntries].sort((a,b)=>a.km-b.km); }
+function currentKm(v){
+  const fs = fuelSorted(v);
+  const maxFuel = fs.length ? fs[fs.length-1].km : 0;
+  const maxPart = v.parts.reduce((m,p)=>Math.max(m,p.installedKm,p.replacedKm||0),0);
+  return Math.max(maxFuel, maxPart, Number(v.manualKm)||0);
+}
+function computeStats(v){
+  const fs = fuelSorted(v);
+  if(fs.length < 2) return null;
+  const first = fs[0], last = fs[fs.length-1];
+  const totalKm = last.km - first.km;
+  const totalLiters = fs.slice(1).reduce((s,e)=>s+Number(e.liters),0);
+  const totalSpent = v.fuelEntries.reduce((s,e)=>s+Number(e.totalPrice),0);
+  const kmPerL = totalLiters>0 ? totalKm/totalLiters : 0;
+  const costPerKm = totalKm>0 ? totalSpent/totalKm : 0;
+  return { totalKm, totalLiters, totalSpent, kmPerL, costPerKm };
+}
+function docStatus(month){
+  if(!month) return "unset";
+  const now = new Date();
+  const cur = now.getMonth()+1;
+  const diff = (Number(month) - cur + 12) % 12;
+  if(diff===0) return "due";
+  if(diff===1 || diff===11) return "warn";
+  return "ok";
+}
+
+/* ================= ações ================= */
+function addFuel(v, entry){ v.fuelEntries.push({...entry, id: uid()}); save(); render(); }
+function removeFuel(v, id){ v.fuelEntries = v.fuelEntries.filter(e=>e.id!==id); save(); render(); }
+function addPart(v, part){ v.parts.push({...part, id: uid(), replacedKm:null, replacedDate:null}); save(); render(); }
+function removePart(v, id){ v.parts = v.parts.filter(p=>p.id!==id); save(); render(); }
+function replacePartAction(v, id, replacedKm){
+  const old = v.parts.find(p=>p.id===id);
+  v.parts = v.parts.map(p=> p.id===id ? {...p, replacedKm, replacedDate: todayISO()} : p);
+  if(old){ v.parts.push({ id: uid(), name: old.name, icon: old.icon, installedKm: replacedKm, price:0, installedDate: todayISO(), replacedKm:null, replacedDate:null }); }
+  save(); ui.replacingId = null; render();
+}
+function setManualKm(v, km){ v.manualKm = km; save(); render(); }
+function addVehicleAction(name, plate){
+  const v = newVehicle(name, plate);
+  state.vehicles.push(v);
+  state.activeVehicleId = v.id;
+  save(); render();
+}
+function removeVehicleAction(id){
+  if(state.vehicles.length<=1) return;
+  state.vehicles = state.vehicles.filter(v=>v.id!==id);
+  if(state.activeVehicleId===id){
+    state.activeVehicleId = state.vehicles[0].id;
+  }
+  save(); render();
+}
+function updateDocs(v, patch){ Object.assign(v, patch); save(); render(); }
+
+/* ================= notificações ================= */
+async function requestNotifications(){
+  if(!("Notification" in window)){ alert("Este navegador não suporta notificações."); return; }
+  const perm = await Notification.requestPermission();
+  state.notifPermission = perm;
+  if(perm === "granted" && messaging){
+    try{
+      if(!swRegistration) swRegistration = await navigator.serviceWorker.ready;
+      const token = await messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swRegistration });
+      state.fcmToken = token;
+    }catch(e){ console.error("Falha ao obter token FCM", e); }
+  }
+  save(); render();
+}
+
+function checkDueNotifications(){
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth()+1;
+  let changed = false;
+  state.vehicles.forEach(v=>{
+    if(v.ipvaMonth === m && v.notifiedIpvaYear !== y){
+      fireLocalNotification(`IPVA vence em ${MONTHS[m-1]}`, `${v.name}${v.plate?" · "+v.plate:""} — não esqueça de pagar o IPVA este mês.`);
+      v.notifiedIpvaYear = y; changed = true;
+    }
+    if(v.licMonth === m && v.notifiedLicYear !== y){
+      fireLocalNotification(`Licenciamento vence em ${MONTHS[m-1]}`, `${v.name}${v.plate?" · "+v.plate:""} — não esqueça do licenciamento este mês.`);
+      v.notifiedLicYear = y; changed = true;
+    }
+  });
+  if(changed) save();
+}
+function fireLocalNotification(title, body){
+  if(!("Notification" in window) || Notification.permission!=="granted") return;
+  if(swRegistration) swRegistration.showNotification(title, { body, icon:"icons/icon-192.png", badge:"icons/icon-192.png" });
+  else new Notification(title, { body, icon:"icons/icon-192.png" });
+}
+
+/* ================= render: header ================= */
+function odometerHTML(value, digits=6, suffix=""){
+  const str = String(Math.max(0, Math.round(value))).padStart(digits,"0").slice(-digits);
+  const cells = str.split("").map(d=>`<div class="odo-digit">${d}</div>`).join("");
+  return `<div class="odometer">${cells}${suffix?`<span class="odo-suffix">${suffix}</span>`:""}</div>`;
+}
+
+function renderHeader(){
+  const v = activeVehicle();
+  const chips = state.vehicles.map(veh=>{
+    const isActive = veh.id===state.activeVehicleId;
+    const chip = `<button class="vehicle-chip ${isActive?'active':''}" data-vid="${veh.id}">
+      ${esc(veh.name)}${veh.plate?` · ${esc(veh.plate)}`:""}
+    </button>`;
+    const del = (isActive && state.vehicles.length>1) ? `<button class="vehicle-chip-del" data-vid-del="${veh.id}" title="Excluir veículo">${ICONS.trash}</button>` : "";
+    return chip + del;
+  }).join("") + `<button class="vehicle-chip add" id="add-vehicle-btn">+ veículo</button>`;
+
+  return `
+    <div class="header">
+      <div class="header-eyebrow">
+        <div class="header-eyebrow-left"><span class="led-dot" id="cloud-led"></span><span class="eyebrow-text">Painel da garagem</span></div>
+        <span class="eyebrow-text" style="font-size:10px;">${cloudReady?"sincronizado":"local"}</span>
+      </div>
+      <div class="h1">MINHA MOTO</div>
+      <div class="vehicle-row">${chips}</div>
+      ${ui.addVehicleOpen ? renderAddVehicleForm() : ""}
+      <div class="odo-label">Hodômetro atual (${esc(v.name)}) · toque para editar</div>
+      <div id="odo-wrap">
+        <button id="odo-btn" aria-label="Editar hodômetro">${odometerHTML(currentKm(v))}</button>
+      </div>
+    </div>`;
+}
+
+function renderAddVehicleForm(){
+  return `
+    <div class="card" style="margin-bottom:12px;">
+      <div class="card-head"><span class="card-head-label">Novo veículo</span>
+        <button class="icon-btn" id="add-vehicle-close">${ICONS.x}</button>
+      </div>
+      <div class="row">
+        <div class="field"><label>Nome / apelido</label><input class="input" id="nv-name" style="font-family:'Inter',sans-serif" placeholder="Ex: CB 500" /></div>
+        <div class="field"><label>Placa</label><input class="input" id="nv-plate" style="font-family:'Roboto Mono',monospace;text-transform:uppercase" placeholder="ABC1D23" maxlength="8" /></div>
+      </div>
+      <button class="save-btn" id="nv-save">ADICIONAR</button>
+    </div>`;
+}
+
+function openOdoEditor(){
+  const v = activeVehicle();
+  const wrap = document.getElementById("odo-wrap");
+  wrap.innerHTML = `
+    <div style="display:flex;gap:8px;align-items:center;">
+      <input id="odo-input" class="input" style="width:130px;font-size:20px;font-weight:700;padding:8px 10px;" type="number" inputmode="numeric" value="${currentKm(v)}" />
+      <button id="odo-save" class="ok-btn">${ICONS.check}</button>
+      <button id="odo-cancel" class="cancel-btn">${ICONS.x}</button>
+    </div>`;
+  const input = document.getElementById("odo-input");
+  input.focus(); input.select();
+  document.getElementById("odo-save").onclick = () => {
+    const n = Number(input.value);
+    if(!isNaN(n) && n>=0) setManualKm(v, n); else render();
+  };
+  document.getElementById("odo-cancel").onclick = render;
+  input.onkeydown = (e) => { if(e.key==="Enter") document.getElementById("odo-save").click(); };
+}
+
+/* ================= render: tabbar ================= */
+function anyDueThisMonth(){
+  const now = new Date(); const m = now.getMonth()+1;
+  return state.vehicles.some(v=> v.ipvaMonth===m || v.licMonth===m);
+}
+function renderTabBar(){
+  const items = [
+    {id:"dash", label:"Painel", icon:ICONS.gauge},
+    {id:"fuel", label:"Combustível", icon:ICONS.fuel},
+    {id:"parts", label:"Peças", icon:ICONS.wrench},
+    {id:"docs", label:"Documentos", icon:ICONS.fileText},
+  ];
+  return `<div class="tabbar">${items.map(it=>`
+    <button class="tabbtn ${tab===it.id?'active':''}" data-tab="${it.id}">
+      ${it.icon}<span>${it.label}</span>
+      ${it.id==="docs" && anyDueThisMonth() ? '<span class="tab-badge"></span>' : ""}
+    </button>`).join("")}</div>`;
+}
+
+/* ================= render: dashboard ================= */
+function sectionTitle(text){ return `<div class="section-title"><span class="tick"></span>${esc(text)}</div>`; }
+function statCard(label, value, sub, accent){
+  return `<div class="statcard">
+    <div class="statlabel">${esc(label)}</div>
+    <div class="statvalue" style="color:${accent||'var(--paper)'}">${value}</div>
+    ${sub?`<div class="statsub">${esc(sub)}</div>`:""}
+  </div>`;
+}
+function partRowHTML(v, part, opts={}){
+  const { readOnly, allowReplace } = opts;
+  const ck = currentKm(v);
+  const isActive = !part.replacedKm;
+  const life = isActive ? ck - part.installedKm : part.replacedKm - part.installedKm;
+  const metaBits = [`Instalada em ${fmtKm(part.installedKm)}`];
+  if(part.installedDate) metaBits.push(fmtDate(part.installedDate));
+  if(part.price) metaBits.push(fmtMoney(part.price));
+  const replacingThis = ui.replacingId === part.id;
+
+  return `<div class="part-row" data-part-id="${part.id}">
+    <div class="part-top">
+      <div class="part-left">
+        <span class="part-emoji">${part.icon}</span>
+        <div><div class="part-name">${esc(part.name)}</div><div class="part-sub">${metaBits.map(esc).join(" · ")}</div></div>
+      </div>
+      ${!readOnly ? `<button class="icon-btn part-delete" data-id="${part.id}">${ICONS.trash}</button>` : ""}
+    </div>
+    <div class="part-bottom">
+      <div class="part-life" style="color:${isActive?'var(--yellow)':'var(--dim)'}">
+        ${isActive ? `${fmtKm(life)} rodados até agora` : `Durou ${fmtKm(life)} · trocada`}
+      </div>
+      ${isActive && allowReplace && !replacingThis ? `<button class="replace-btn part-replace-open" data-id="${part.id}">MARCAR TROCA</button>` : ""}
+    </div>
+    ${replacingThis ? `
+      <div class="replace-form">
+        <div class="field"><label>Km da troca</label><input class="input replace-km-input" type="number" inputmode="numeric" value="${ck}" /></div>
+        <button class="ok-btn part-replace-confirm" data-id="${part.id}">${ICONS.check}</button>
+        <button class="cancel-btn part-replace-cancel">${ICONS.x}</button>
+      </div>` : ""}
+  </div>`;
+}
+
+function renderDashboard(){
+  const v = activeVehicle();
+  const stats = computeStats(v);
+  const activeParts = v.parts.filter(p=>!p.replacedKm);
+  let html = `<div class="view">`;
+
+  const now = new Date(); const m = now.getMonth()+1;
+  const dueBits = [];
+  if(v.ipvaMonth===m) dueBits.push("IPVA");
+  if(v.licMonth===m) dueBits.push("Licenciamento");
+  if(dueBits.length){
+    html += `<div class="banner urgent">${ICONS.bell}<div><b>${dueBits.join(" e ")} vence este mês.</b> Confira a aba Documentos.</div></div>`;
+  }
+
+  if(!stats){
+    html += `<div class="hint">Registre pelo menos 2 abastecimentos para ver o consumo médio e o custo por km.</div>`;
+  } else {
+    html += `<div class="row">
+      ${statCard("Consumo médio", fmtNum(stats.kmPerL,1), "km por litro", "var(--green)")}
+      ${statCard("Custo por km", fmtMoney(stats.costPerKm), "média geral", "var(--orange)")}
+    </div>
+    <div class="row">
+      ${statCard("Total gasto", fmtMoney(stats.totalSpent), "combustível")}
+      ${statCard("Km rodados", fmtKm(stats.totalKm), "desde o 1º registro")}
+    </div>`;
+  }
+  html += `<div>${sectionTitle("Peças em uso")}`;
+  if(activeParts.length===0){
+    html += `<div class="empty">Nenhuma peça cadastrada ainda. Adicione na aba Peças.</div>`;
+  } else {
+    html += `<div style="display:flex;flex-direction:column;gap:8px;">${activeParts.map(p=>partRowHTML(v,p,{readOnly:true})).join("")}</div>`;
+  }
+  html += `</div></div>`;
+  return html;
+}
+
+/* ================= render: combustível ================= */
+let fuelForm = { km:"", liters:"", pricePerLiter:"", price:"", lastEdited:null, date: todayISO() };
+
+function renderFuelTab(){
+  const v = activeVehicle();
+  const fs = fuelSorted(v);
+  const last = fs.length ? fs[fs.length-1] : null;
+  const displayList = [...fs].reverse();
+
+  let html = `<div class="view">`;
+  if(!ui.fuelOpen){
+    html += `<button class="primary-btn" id="fuel-open-btn">${ICONS.plus} NOVO ABASTECIMENTO</button>`;
+  } else {
+    html += `
+    <div class="card">
+      <div class="card-head"><span class="card-head-label">Novo abastecimento</span><button class="icon-btn" id="fuel-close-btn">${ICONS.x}</button></div>
+      <div class="row">
+        <div class="field"><label>Km no painel</label><input class="input" id="f-km" type="number" inputmode="numeric" value="${esc(fuelForm.km)}" placeholder="${last?last.km:0}" /></div>
+        <div class="field"><label>Data</label><input class="input" id="f-date" type="date" value="${fuelForm.date}" /></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Litros</label><input class="input" id="f-liters" type="number" inputmode="decimal" step="0.01" value="${esc(fuelForm.liters)}" placeholder="0.00" /></div>
+        <div class="field"><label>Preço/litro (R$)</label><input class="input" id="f-ppl" type="number" inputmode="decimal" step="0.001" value="${esc(fuelForm.pricePerLiter)}" placeholder="0.000" /></div>
+      </div>
+      <div class="field"><label>Valor total (R$)</label><input class="input" id="f-total" type="number" inputmode="decimal" step="0.01" value="${esc(fuelForm.price)}" placeholder="0.00" /></div>
+      <div class="hintline">Preencha litros + preço/litro (calcula o total) ou litros + total (calcula o preço/litro).</div>
+      <button class="save-btn" id="fuel-save-btn">SALVAR</button>
+    </div>`;
+  }
+
+  html += `<div>${sectionTitle("Histórico")}`;
+  if(displayList.length===0){
+    html += `<div class="empty">Nenhum abastecimento registrado ainda.</div>`;
+  } else {
+    html += `<div style="display:flex;flex-direction:column;gap:8px;">`;
+    displayList.forEach(entry=>{
+      const idx = fs.findIndex(e=>e.id===entry.id);
+      const prev = idx>0 ? fs[idx-1] : null;
+      const deltaKm = prev ? entry.km - prev.km : null;
+      const kmPerL = prev && entry.liters>0 ? deltaKm/entry.liters : null;
+      const ppl = entry.pricePerLiter || (entry.totalPrice/entry.liters);
+      html += `<div class="entry">
+        <div class="entry-top">
+          <div><div class="entry-km">${fmtKm(entry.km)}</div>
+          <div class="entry-sub">${fmtDate(entry.date)} · ${fmtNum(entry.liters)} L · ${fmtMoney(entry.totalPrice)} · ${fmtMoney(ppl)}/L</div></div>
+          <button class="icon-btn fuel-delete" data-id="${entry.id}">${ICONS.trash}</button>
+        </div>
+        ${kmPerL!==null ? `<div class="entry-metrics"><span style="color:var(--green)">${fmtNum(kmPerL,1)} km/L</span><span style="color:var(--dim)">+${fmtKm(deltaKm)} rodados</span></div>` : ""}
+      </div>`;
+    });
+    html += `</div>`;
+  }
+  html += `</div></div>`;
+  return html;
+}
+
+function wireFuelTab(){
+  const v = activeVehicle();
+  const openBtn = document.getElementById("fuel-open-btn");
+  if(openBtn) openBtn.onclick = () => { ui.fuelOpen = true; render(); };
+  const closeBtn = document.getElementById("fuel-close-btn");
+  if(closeBtn) closeBtn.onclick = () => { ui.fuelOpen = false; render(); };
+
+  const kmEl = document.getElementById("f-km"), dateEl = document.getElementById("f-date");
+  const litersEl = document.getElementById("f-liters"), pplEl = document.getElementById("f-ppl"), totalEl = document.getElementById("f-total");
+  const saveBtn = document.getElementById("fuel-save-btn");
+
+  if(kmEl) kmEl.oninput = e => fuelForm.km = e.target.value;
+  if(dateEl) dateEl.oninput = e => fuelForm.date = e.target.value;
+  if(litersEl) litersEl.oninput = e => {
+    fuelForm.liters = e.target.value;
+    const l = Number(e.target.value);
+    if(l>0 && fuelForm.lastEdited==="perLiter" && fuelForm.pricePerLiter){ fuelForm.price = (l*Number(fuelForm.pricePerLiter)).toFixed(2); if(totalEl) totalEl.value = fuelForm.price; }
+    else if(l>0 && fuelForm.lastEdited==="total" && fuelForm.price){ fuelForm.pricePerLiter = (Number(fuelForm.price)/l).toFixed(3); if(pplEl) pplEl.value = fuelForm.pricePerLiter; }
+  };
+  if(pplEl) pplEl.oninput = e => {
+    fuelForm.pricePerLiter = e.target.value; fuelForm.lastEdited = "perLiter";
+    const l = Number(fuelForm.liters);
+    if(l>0 && e.target.value){ fuelForm.price = (l*Number(e.target.value)).toFixed(2); if(totalEl) totalEl.value = fuelForm.price; }
+  };
+  if(totalEl) totalEl.oninput = e => {
+    fuelForm.price = e.target.value; fuelForm.lastEdited = "total";
+    const l = Number(fuelForm.liters);
+    if(l>0 && e.target.value){ fuelForm.pricePerLiter = (Number(e.target.value)/l).toFixed(3); if(pplEl) pplEl.value = fuelForm.pricePerLiter; }
+  };
+  if(saveBtn) saveBtn.onclick = () => {
+    if(!fuelForm.km || !fuelForm.liters || !fuelForm.price) return;
+    addFuel(v, {
+      km: Number(fuelForm.km), liters: Number(fuelForm.liters), totalPrice: Number(fuelForm.price),
+      pricePerLiter: fuelForm.pricePerLiter ? Number(fuelForm.pricePerLiter) : Number(fuelForm.price)/Number(fuelForm.liters),
+      date: fuelForm.date,
+    });
+    fuelForm = { km:"", liters:"", pricePerLiter:"", price:"", lastEdited:null, date: todayISO() };
+    ui.fuelOpen = false;
+  };
+  document.querySelectorAll(".fuel-delete").forEach(btn=>{ btn.onclick = () => removeFuel(v, btn.dataset.id); });
+}
+
+/* ================= render: peças ================= */
+let partForm = { presetIdx:0, customName:"", installKm:"", price:"", date: todayISO() };
+
+function renderPartsTab(){
+  const v = activeVehicle();
+  const active = v.parts.filter(p=>!p.replacedKm).sort((a,b)=>b.installedKm-a.installedKm);
+  const history = v.parts.filter(p=>p.replacedKm).sort((a,b)=>b.replacedKm-a.replacedKm);
+  if(!partForm.installKm) partForm.installKm = String(currentKm(v));
+
+  let html = `<div class="view">`;
+  if(!ui.partsOpen){
+    html += `<button class="primary-btn" id="parts-open-btn">${ICONS.plus} NOVA PEÇA</button>`;
+  } else {
+    const isOther = PART_PRESETS[partForm.presetIdx].name.startsWith("Outra");
+    html += `
+    <div class="card">
+      <div class="card-head"><span class="card-head-label">Nova peça / troca</span><button class="icon-btn" id="parts-close-btn">${ICONS.x}</button></div>
+      <div class="field"><label>Peça</label>
+        <select class="input" id="p-preset">${PART_PRESETS.map((p,i)=>`<option value="${i}" ${i===partForm.presetIdx?"selected":""}>${p.icon} ${esc(p.name)}</option>`).join("")}</select>
+      </div>
+      ${isOther ? `<div class="field"><label>Nome da peça</label><input class="input" id="p-custom" style="font-family:'Inter',sans-serif" value="${esc(partForm.customName)}" placeholder="Ex: Rolamento de roda" /></div>` : ""}
+      <div class="row">
+        <div class="field"><label>Km da instalação</label><input class="input" id="p-km" type="number" inputmode="numeric" value="${esc(partForm.installKm)}" /></div>
+        <div class="field"><label>Data</label><input class="input" id="p-date" type="date" value="${partForm.date}" /></div>
+      </div>
+      <div class="field"><label>Preço (R$)</label><input class="input" id="p-price" type="number" inputmode="decimal" step="0.01" value="${esc(partForm.price)}" placeholder="0.00" /></div>
+      <button class="save-btn" id="parts-save-btn">SALVAR</button>
+    </div>`;
+  }
+
+  html += `<div>${sectionTitle("Em uso")}`;
+  html += active.length===0 ? `<div class="empty">Nenhuma peça ativa cadastrada.</div>` :
+    `<div style="display:flex;flex-direction:column;gap:8px;">${active.map(p=>partRowHTML(v,p,{allowReplace:true})).join("")}</div>`;
+  html += `</div>`;
+
+  if(history.length>0){
+    html += `<div>${sectionTitle("Trocadas")}<div style="display:flex;flex-direction:column;gap:8px;">${history.map(p=>partRowHTML(v,p,{readOnly:true})).join("")}</div></div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+function wirePartsTab(){
+  const v = activeVehicle();
+  const openBtn = document.getElementById("parts-open-btn");
+  if(openBtn) openBtn.onclick = () => { ui.partsOpen = true; partForm.installKm = String(currentKm(v)); render(); };
+  const closeBtn = document.getElementById("parts-close-btn");
+  if(closeBtn) closeBtn.onclick = () => { ui.partsOpen = false; render(); };
+
+  const presetEl = document.getElementById("p-preset"), customEl = document.getElementById("p-custom");
+  const kmEl = document.getElementById("p-km"), dateEl = document.getElementById("p-date"), priceEl = document.getElementById("p-price");
+  const saveBtn = document.getElementById("parts-save-btn");
+
+  if(presetEl) presetEl.onchange = e => { partForm.presetIdx = Number(e.target.value); render(); };
+  if(customEl) customEl.oninput = e => partForm.customName = e.target.value;
+  if(kmEl) kmEl.oninput = e => partForm.installKm = e.target.value;
+  if(dateEl) dateEl.oninput = e => partForm.date = e.target.value;
+  if(priceEl) priceEl.oninput = e => partForm.price = e.target.value;
+
+  if(saveBtn) saveBtn.onclick = () => {
+    const preset = PART_PRESETS[partForm.presetIdx];
+    const name = preset.name.startsWith("Outra") ? (partForm.customName || "Peça") : preset.name;
+    if(!partForm.installKm) return;
+    addPart(v, { name, icon: preset.icon, installedKm: Number(partForm.installKm), price: Number(partForm.price)||0, installedDate: partForm.date });
+    partForm = { presetIdx:0, customName:"", installKm:"", price:"", date: todayISO() };
+    ui.partsOpen = false;
+  };
+  document.querySelectorAll(".part-delete").forEach(btn=>{ btn.onclick = () => removePart(v, btn.dataset.id); });
+  document.querySelectorAll(".part-replace-open").forEach(btn=>{ btn.onclick = () => { ui.replacingId = btn.dataset.id; render(); }; });
+  document.querySelectorAll(".part-replace-cancel").forEach(btn=>{ btn.onclick = () => { ui.replacingId = null; render(); }; });
+  document.querySelectorAll(".part-replace-confirm").forEach(btn=>{
+    btn.onclick = () => { const row = btn.closest(".part-row"); const input = row.querySelector(".replace-km-input"); replacePartAction(v, btn.dataset.id, Number(input.value)); };
+  });
+}
+
+/* ================= render: documentos ================= */
+function renderDocsTab(){
+  const v = activeVehicle();
+  const statusLabel = { ok:"Em dia", warn:"Perto de vencer", due:"Vence este mês", unset:"Não definido" };
+  const ipvaSt = docStatus(v.ipvaMonth), licSt = docStatus(v.licMonth);
+
+  let html = `<div class="view">`;
+
+  html += `<div class="card">
+    <div class="card-head"><span class="card-head-label">Notificações</span></div>
+    <div style="font-size:12.5px;color:var(--dim);line-height:1.5;">
+      Quando você abrir o app no mês do vencimento, você recebe um aviso. Pra também garantir um alerta mesmo com o app fechado, ative as notificações do navegador.
+    </div>
+    <button class="secondary-btn" id="req-notif-btn">${ICONS.bell} ${state.notifPermission==="granted" ? "NOTIFICAÇÕES ATIVADAS" : "ATIVAR NOTIFICAÇÕES"}</button>
+  </div>`;
+
+  html += `<div class="doc-card" data-doc="ipva">
+    <div class="doc-head"><span class="doc-title">🧾 IPVA</span><span class="doc-status ${ipvaSt}">${statusLabel[ipvaSt]}</span></div>
+    <div class="row">
+      <div class="field"><label>Mês de vencimento</label>
+        <select class="input" id="ipva-month">
+          <option value="">Não definido</option>
+          ${MONTHS.map((mn,i)=>`<option value="${i+1}" ${v.ipvaMonth===i+1?"selected":""}>${mn}</option>`).join("")}
+        </select>
+      </div>
+      <div class="field"><label>Dia (opcional)</label><input class="input" id="ipva-day" type="number" min="1" max="31" value="${v.ipvaDay||""}" /></div>
+    </div>
+  </div>`;
+
+  html += `<div class="doc-card" data-doc="lic">
+    <div class="doc-head"><span class="doc-title">📋 Licenciamento</span><span class="doc-status ${licSt}">${statusLabel[licSt]}</span></div>
+    <div class="row">
+      <div class="field"><label>Mês de vencimento</label>
+        <select class="input" id="lic-month">
+          <option value="">Não definido</option>
+          ${MONTHS.map((mn,i)=>`<option value="${i+1}" ${v.licMonth===i+1?"selected":""}>${mn}</option>`).join("")}
+        </select>
+      </div>
+      <div class="field"><label>Dia (opcional)</label><input class="input" id="lic-day" type="number" min="1" max="31" value="${v.licDay||""}" /></div>
+    </div>
+  </div>`;
+
+  html += `<div class="field"><label>Placa do veículo</label><input class="input" id="doc-plate" style="font-family:'Roboto Mono',monospace;text-transform:uppercase" value="${esc(v.plate||"")}" placeholder="ABC1D23" maxlength="8" /></div>`;
+
+  html += `</div>`;
+  return html;
+}
+
+function wireDocsTab(){
+  const v = activeVehicle();
+  document.getElementById("req-notif-btn").onclick = requestNotifications;
+
+  const ipvaMonth = document.getElementById("ipva-month"), ipvaDay = document.getElementById("ipva-day");
+  const licMonth = document.getElementById("lic-month"), licDay = document.getElementById("lic-day");
+  const plateEl = document.getElementById("doc-plate");
+
+  ipvaMonth.onchange = e => updateDocs(v, { ipvaMonth: e.target.value ? Number(e.target.value) : null });
+  ipvaDay.onchange = e => updateDocs(v, { ipvaDay: e.target.value ? Number(e.target.value) : null });
+  licMonth.onchange = e => updateDocs(v, { licMonth: e.target.value ? Number(e.target.value) : null });
+  licDay.onchange = e => updateDocs(v, { licDay: e.target.value ? Number(e.target.value) : null });
+  plateEl.onchange = e => updateDocs(v, { plate: e.target.value.toUpperCase() });
+}
+
+/* ================= render principal ================= */
+function render(){
+  const app = document.getElementById("app");
+  let body = "";
+  if(tab==="dash") body = renderDashboard();
+  else if(tab==="fuel") body = renderFuelTab();
+  else if(tab==="parts") body = renderPartsTab();
+  else if(tab==="docs") body = renderDocsTab();
+
+  app.innerHTML = renderHeader() + body + renderTabBar();
+  setCloudStatus(cloudReady);
+
+  document.getElementById("odo-btn").onclick = openOdoEditor;
+  document.querySelectorAll(".tabbtn").forEach(btn=>{ btn.onclick = () => { tab = btn.dataset.tab; ui.replacingId = null; render(); }; });
+  document.querySelectorAll(".vehicle-chip[data-vid]").forEach(btn=>{
+    btn.onclick = () => { state.activeVehicleId = btn.dataset.vid; ui.fuelOpen=false; ui.partsOpen=false; render(); };
+  });
+  document.querySelectorAll(".vehicle-chip-del").forEach(btn=>{
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const veh = state.vehicles.find(v=>v.id===btn.dataset.vidDel);
+      const nome = veh ? veh.name : "este veículo";
+      if(confirm(`Excluir "${nome}"? Todos os dados de combustível, peças e documentos desse veículo serão apagados permanentemente.`)){
+        removeVehicleAction(btn.dataset.vidDel);
+      }
+    };
+  });
+  const addBtn = document.getElementById("add-vehicle-btn");
+  if(addBtn) addBtn.onclick = () => { ui.addVehicleOpen = true; render(); };
+  const addClose = document.getElementById("add-vehicle-close");
+  if(addClose) addClose.onclick = () => { ui.addVehicleOpen = false; render(); };
+  const nvSave = document.getElementById("nv-save");
+  if(nvSave) nvSave.onclick = () => {
+    const name = document.getElementById("nv-name").value.trim() || "Meu veículo";
+    const plate = document.getElementById("nv-plate").value.trim().toUpperCase();
+    ui.addVehicleOpen = false;
+    addVehicleAction(name, plate);
+  };
+
+  if(tab==="fuel") wireFuelTab();
+  if(tab==="parts") wirePartsTab();
+  if(tab==="docs") wireDocsTab();
+}
+
+/* ================= boot ================= */
+async function boot(){
+  const local = loadLocal();
+  if(local) state = local;
+  if(!state.activeVehicleId && state.vehicles[0]) state.activeVehicleId = state.vehicles[0].id;
+  render();
+
+  if("serviceWorker" in navigator){
+    try{ swRegistration = await navigator.serviceWorker.register("service-worker.js"); }catch(e){}
+  }
+  if("Notification" in window) state.notifPermission = Notification.permission;
+
+  auth.onAuthStateChanged(async (user) => {
+    if(user){ currentUser = user; await loadFromCloudOrMigrate(); }
+  });
+  auth.signInAnonymously().catch((e)=>{ console.error("Falha no login anônimo", e); render(); });
+
+  if(messaging){
+    messaging.onMessage((payload) => {
+      const { title, body } = payload.notification || {};
+      if(title) fireLocalNotification(title, body || "");
+    });
+  }
+}
+boot();
+</script>
+</body>
+</html>
