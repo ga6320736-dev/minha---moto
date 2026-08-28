@@ -397,7 +397,7 @@ function renderHeader(){
       ${ui.addVehicleOpen ? renderAddVehicleForm() : ""}
       <div class="odo-label">Hodômetro atual (${esc(v.name)}) · toque para editar</div>
       <div id="odo-wrap">
-        <button id="odo-btn" aria-label="Editar hodômetro">${odometerHTML(currentKm(v))}</button>
+        <button id="odo-btn" aria-label="Editar hodômetro">${odometerHTML(currentKm(v), 5)}</button>
       </div>
     </div>`;
 }
