@@ -1,4 +1,4 @@
-const CACHE_NAME = "minha-moto-v2";
+const CACHE_NAME = "minha-moto-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -25,6 +25,25 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+
+  // Navegação (abrir/recarregar o app): sempre busca a versão mais nova na rede primeiro.
+  // Só usa o cache se estiver offline. Isso evita ficar preso numa versão antiga.
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request).then((cached) => cached || caches.match("./index.html")))
+    );
+    return;
+  }
+
+  // Demais arquivos (ícones, manifest, etc.): cache primeiro, com atualização em segundo plano.
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const network = fetch(event.request)
