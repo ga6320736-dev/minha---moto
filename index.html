@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Minha Moto" />
 <link rel="manifest" href="manifest.json" />
-<link rel="icon" href="icons/icon-192.png" />
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Roboto+Mono:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
@@ -364,8 +364,8 @@ function checkDueNotifications(){
 }
 function fireLocalNotification(title, body){
   if(!("Notification" in window) || Notification.permission!=="granted") return;
-  if(swRegistration) swRegistration.showNotification(title, { body, icon:"icons/icon-192.png", badge:"icons/icon-192.png" });
-  else new Notification(title, { body, icon:"icons/icon-192.png" });
+  if(swRegistration) swRegistration.showNotification(title, { body, icon:"icon-192.png", badge:"icon-192.png" });
+  else new Notification(title, { body, icon:"icon-192.png" });
 }
 
 /* ================= render: header ================= */

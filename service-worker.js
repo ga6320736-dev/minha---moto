@@ -3,10 +3,10 @@ const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/icon-maskable-512.png",
-  "./icons/apple-touch-icon.png",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./icon-maskable-512.png",
+  "./apple-touch-icon.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -80,8 +80,8 @@ try {
     const body = (payload.notification && payload.notification.body) || "";
     self.registration.showNotification(title, {
       body,
-      icon: "icons/icon-192.png",
-      badge: "icons/icon-192.png",
+      icon: "icon-192.png",
+      badge: "icon-192.png",
     });
   });
 } catch (e) {
